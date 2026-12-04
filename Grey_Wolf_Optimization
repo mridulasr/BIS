@@ -1,77 +1,137 @@
-import random
-
-subjects = ["Maths", "Physics", "Chemistry", "English"]
-
-students = [[0, 1], [1, 2], [2, 3], [0, 3]]
-
-slots = 3
-number_of_wolves = 10
-iterations = 50
+import numpy as np
+import matplotlib.pyplot as plt
 
 
-def fitness(wolf):
-    clashes = 0
+def solar_power(x):
 
-    for exams in students:
-        for i in range(len(exams)):
-            for j in range(i + 1, len(exams)):
-                if wolf[exams[i]] == wolf[exams[j]]:
-                    clashes += 1
+    tilt = np.radians(x[0])
+    azimuth = np.radians(x[1])
 
-    return clashes
+    sun_zenith = np.radians(
+        [20, 30, 40, 50, 60]
+    )
+
+    sun_azimuth = np.radians(
+        [120, 140, 180, 220, 250]
+    )
+
+    irradiance = np.array(
+        [800, 900, 1000, 850, 700]
+    )
+
+    cos_theta = (
+        np.cos(tilt) * np.cos(sun_zenith)
+        + np.sin(tilt) * np.sin(sun_zenith)
+        * np.cos(sun_azimuth - azimuth)
+    )
+
+    power = np.sum(
+        irradiance * np.maximum(cos_theta, 0)
+    )
+
+    return power
 
 
-def update(leader, current, a):
-    r1 = random.random()
-    r2 = random.random()
+wolves = 30
+iterations = 100
+dimensions = 2
 
-    A = 2 * a * r1 - a
-    C = 2 * r2
-    D = abs(C * leader - current)
+lower_bound = np.array([0, 0])
+upper_bound = np.array([90, 360])
 
-    return leader - A * D
+population = np.random.uniform(
+    lower_bound, upper_bound,
+    (wolves, dimensions)
+)
 
-wolves = []
+alpha = np.zeros(dimensions)
+beta = np.zeros(dimensions)
+delta = np.zeros(dimensions)
 
-for i in range(number_of_wolves):
-    wolf = []
+alpha_score = -np.inf
+beta_score = -np.inf
+delta_score = -np.inf
 
-    for j in range(len(subjects)):
-        wolf.append(random.randint(0, slots - 1))
-
-    wolves.append(wolf)
+fitness_history = []
 
 
 for t in range(iterations):
-    wolves.sort(key=fitness)
 
-    alpha = wolves[0][:]
-    beta = wolves[1][:]
-    delta = wolves[2][:]
+    for i in range(wolves):
 
-    a = 2 * (1 - t / (iterations - 1))
+        fitness = solar_power(population[i])
 
-    for i in range(3, number_of_wolves):
-        for j in range(len(subjects)):
-            current = wolves[i][j]
+        if fitness > alpha_score:
+            delta_score = beta_score
+            delta = beta.copy()
 
-            x1 = update(alpha[j], current, a)
-            x2 = update(beta[j], current, a)
-            x3 = update(delta[j], current, a)
+            beta_score = alpha_score
+            beta = alpha.copy()
 
-            position = (x1 + x2 + x3) / 3
+            alpha_score = fitness
+            alpha = population[i].copy()
 
-            slot = round(position)
-            slot = max(0, min(slots - 1, slot))
+        elif fitness > beta_score:
+            delta_score = beta_score
+            delta = beta.copy()
 
-            wolves[i][j] = slot
+            beta_score = fitness
+            beta = population[i].copy()
 
+        elif fitness > delta_score:
+            delta_score = fitness
+            delta = population[i].copy()
 
-best = min(wolves, key=fitness)
+    a = 2 - 2 * t / iterations
 
-print("Best timetable:")
+    for i in range(wolves):
 
-for i in range(len(subjects)):
-    print(subjects[i], "-> Slot", best[i] + 1)
+        X = population[i].copy()
 
-print("Clashes:", fitness(best))
+        r1 = np.random.random(dimensions)
+        r2 = np.random.random(dimensions)
+
+        A1 = 2 * a * r1 - a
+        C1 = 2 * r2
+        D_alpha = np.abs(C1 * alpha - X)
+        X1 = alpha - A1 * D_alpha
+
+        r1 = np.random.random(dimensions)
+        r2 = np.random.random(dimensions)
+
+        A2 = 2 * a * r1 - a
+        C2 = 2 * r2
+        D_beta = np.abs(C2 * beta - X)
+        X2 = beta - A2 * D_beta
+
+        r1 = np.random.random(dimensions)
+        r2 = np.random.random(dimensions)
+
+        A3 = 2 * a * r1 - a
+        C3 = 2 * r2
+        D_delta = np.abs(C3 * delta - X)
+        X3 = delta - A3 * D_delta
+
+        population[i] = (X1 + X2 + X3) / 3
+
+        population[i] = np.clip(
+            population[i],
+            lower_bound,
+            upper_bound
+        )
+
+    fitness_history.append(alpha_score)
+
+print("\n--- GWO SOLAR OPTIMIZATION ---")
+print("Best Tilt Angle:", round(alpha[0], 2), "degrees")
+print("Best Azimuth Angle:", round(alpha[1], 2), "degrees")
+print("Maximum Solar Power Score:", round(alpha_score, 2))
+
+plt.plot(fitness_history, color='green')
+plt.xlabel("Iterations")
+plt.ylabel("Maximum Solar Power Score")
+plt.title("GWO Convergence for Solar Panel Optimization")
+plt.grid()
+plt.show()
+print("MRIDULA SUBHASH RAIKAR")
+print("1WA24CS175")
