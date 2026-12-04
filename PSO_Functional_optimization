@@ -1,50 +1,157 @@
 import random
+import math
+import matplotlib.pyplot as plt
 
-def fitness(x, y):
-    return x**2 + y**2
+start = (0, 0)
+goal = (10, 10)
 
-N = 30
-iterations = 50
-w = 0.7
+obstacles = [
+    (4, 4, 1.5),
+    (7, 7, 1.5)
+]
+
+num_particles = 30
+max_iterations = 100
+w = 0.5
 c1 = 1.5
 c2 = 1.5
 
-particles = []
+num_waypoints = 3
 
-for i in range(N):
-    x = random.uniform(-10, 10)
-    y = random.uniform(-10, 10)
-    
-    vx = random.uniform(-1, 1)
-    vy = random.uniform(-1, 1)
-    
-    particles.append([x, y, vx, vy, x, y])
 
-gbest = min(particles, key=lambda p: fitness(p[0], p[1]))[:2]
+def random_path():
+    path = []
+    for _ in range(num_waypoints):
+        path.append([
+            random.uniform(0, 10),
+            random.uniform(0, 10)
+        ])
+    return path
 
-for t in range(iterations):
-    for p in particles:
-        x, y, vx, vy, px, py = p
-        
-        r1 = random.random()
-        r2 = random.random()
-        
-        vx = w * vx + c1 * r1 * (px - x) + c2 * r2 * (gbest[0] - x)
-        vy = w * vy + c1 * r1 * (py - y) + c2 * r2 * (gbest[1] - y)
-        
-        x = max(-10, min(10, x + vx))
-        y = max(-10, min(10, y + vy))
-        
-        if fitness(x, y) < fitness(px, py):
-            px, py = x, y
-            
-        p[:] = [x, y, vx, vy, px, py]
-        
-    best = min(particles, key=lambda p: fitness(p[4], p[5]))
-    
-    if fitness(best[4], best[5]) < fitness(*gbest):
-        gbest = best[4:6]
 
-print(f"Best X: {gbest[0]:.6f}")
-print(f"Best Y: {gbest[1]:.6f}")
-print(f"Minimum Value: {fitness(*gbest):.6f}")
+def distance(p1, p2):
+    return math.sqrt((p1[0] - p2[0])**2 +
+                     (p1[1] - p2[1])**2)
+
+
+def segment_distance(a, b, center):
+    dx = b[0] - a[0]
+    dy = b[1] - a[1]
+
+    if dx == 0 and dy == 0:
+        return distance(a, center)
+
+    t = ((center[0] - a[0]) * dx +
+         (center[1] - a[1]) * dy) / (dx*dx + dy*dy)
+
+    t = max(0, min(1, t))
+
+    closest = (a[0] + t*dx, a[1] + t*dy)
+
+    return distance(closest, center)
+
+
+def fitness(path):
+    full_path = [start] + path + [goal]
+
+    total_distance = 0
+
+    for i in range(len(full_path) - 1):
+        total_distance += distance(full_path[i], full_path[i+1])
+
+    penalty = 0
+
+    for i in range(len(full_path) - 1):
+        for ox, oy, radius in obstacles:
+            d = segment_distance(
+                full_path[i],
+                full_path[i+1],
+                (ox, oy)
+            )
+
+            if d < radius:
+                penalty += 1000
+
+    return total_distance + penalty
+
+
+particles = [random_path() for _ in range(num_particles)]
+
+velocities = [
+    [[random.uniform(-1, 1), random.uniform(-1, 1)]
+     for _ in range(num_waypoints)]
+    for _ in range(num_particles)
+]
+
+pbest = [p[:] for p in particles]
+pbest_scores = [fitness(p) for p in particles]
+
+gbest_index = pbest_scores.index(min(pbest_scores))
+gbest = pbest[gbest_index]
+gbest_score = pbest_scores[gbest_index]
+
+
+for iteration in range(max_iterations):
+
+    for i in range(num_particles):
+
+        for j in range(num_waypoints):
+
+            for k in range(2):
+
+                r1 = random.random()
+                r2 = random.random()
+
+                velocities[i][j][k] = (
+                    w * velocities[i][j][k]
+                    + c1 * r1 * (pbest[i][j][k] - particles[i][j][k])
+                    + c2 * r2 * (gbest[j][k] - particles[i][j][k])
+                )
+
+                particles[i][j][k] += velocities[i][j][k]
+
+                particles[i][j][k] = max(
+                    0, min(10, particles[i][j][k])
+                )
+
+        score = fitness(particles[i])
+
+        if score < pbest_scores[i]:
+            pbest[i] = [point[:] for point in particles[i]]
+            pbest_scores[i] = score
+
+        if score < gbest_score:
+            gbest = [point[:] for point in particles[i]]
+            gbest_score = score
+
+
+best_path = [start] + gbest + [goal]
+
+print("Best path:", best_path)
+print("Best path fitness:", gbest_score)
+
+
+plt.figure(figsize=(8, 8))
+
+x = [p[0] for p in best_path]
+y = [p[1] for p in best_path]
+
+plt.plot(x, y, 'bo-', label="Best Robot Path")
+
+plt.scatter(start[0], start[1], color='green', s=100, label="Start")
+plt.scatter(goal[0], goal[1], color='red', s=100, label="Goal")
+
+for ox, oy, radius in obstacles:
+    circle = plt.Circle((ox, oy), radius, color='black')
+    plt.gca().add_patch(circle)
+
+plt.xlim(0, 10)
+plt.ylim(0, 10)
+plt.grid(True)
+plt.legend()
+plt.title("Particle Swarm Optimization - Robot Path Planning")
+plt.xlabel("X Coordinate")
+plt.ylabel("Y Coordinate")
+plt.show()
+print("MRIDULA SUBHASH RAIKAR")
+print("1WA24CS175")
